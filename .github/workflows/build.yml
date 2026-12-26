@@ -12,40 +12,30 @@ jobs:
         run: |
           mkdir -p _src
           unzip -q rpcity-github.zip -d _src
-
           SETTINGS_FILE=$(find _src -maxdepth 5 \( -name "settings.gradle" -o -name "settings.gradle.kts" \) | head -n 1)
-
-          if [ -n "$SETTINGS_FILE" ]; then
-            PROJECT_DIR=$(dirname "$SETTINGS_FILE")
-          else
-            BUILD_FILE=$(find _src -maxdepth 5 \( -name "build.gradle" -o -name "build.gradle.kts" \) | head -n 1)
-            PROJECT_DIR=$(dirname "$BUILD_FILE")
-          fi
-
-          echo "Найдена папка проекта: $PROJECT_DIR"
+          PROJECT_DIR=$(dirname "$SETTINGS_FILE")
           cp -a "$PROJECT_DIR"/. .
 
-      - name: Fix Furniture.java quotes
+      - name: Find and fix Furniture.java
         run: |
-          python3 - << 'EOF'
-          from pathlib import Path
+          echo "=== Поиск Furniture.java ==="
+          find . -name "Furniture.java" -type f
 
-          p = Path("src/main/java/ru/rp/Furniture.java")
-          if p.exists():
-              text = p.read_text(encoding="utf-8")
-              text = text.replace(
-                  '" {Tags:["rp_furn"],Rotation:[" + yaw',
-                  '" {Tags:[\\"rp_furn\\"],Rotation:[\\"" + yaw'
-              )
-              text = text.replace(
-                  '+ "f,0f],item:{id:"minecraft:paper",count:1,components:{"minecraft:item_model":"rpcity:" + id + "}}}]}";',
-                  '+ "f,0f],item:{id:\\"minecraft:paper\\",count:1,components:{\\"minecraft:item_model\\":\\"rpcity:" + id + "\\"}}}]}";'
-              )
-              p.write_text(text, encoding="utf-8")
-              print("Furniture.java исправлен")
-          else:
-              print("Файл Furniture.java не найден")
-          EOF
+          TARGET=$(find . -name "Furniture.java" -type f | head -n 1)
+          if [ -z "$TARGET" ]; then
+            echo "Furniture.java не найден!"
+            exit 1
+          fi
+          echo "Исправляем: $TARGET"
+
+          # Экранируем кавычки внутри строк с тегами и JSON
+          sed -i 's/Tags:\["rp_furn"\]/Tags:[\\"rp_furn\\"]/g' "$TARGET"
+          sed -i 's/Rotation:\["/Rotation:[\\"/g' "$TARGET"
+          sed -i 's/id:"minecraft:paper"/id:\\"minecraft:paper\\"/g' "$TARGET"
+          sed -i 's/minecraft:item_model":"rpcity:"/minecraft:item_model\\":\\"rpcity:"/g' "$TARGET"
+
+          echo "=== Строки 55-65 после исправления ==="
+          sed -n '55,65p' "$TARGET"
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
