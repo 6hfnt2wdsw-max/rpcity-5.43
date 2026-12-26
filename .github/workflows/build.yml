@@ -14,28 +14,30 @@ jobs:
           unzip -q rpcity-github.zip -d _src
           SETTINGS_FILE=$(find _src -maxdepth 5 \( -name "settings.gradle" -o -name "settings.gradle.kts" \) | head -n 1)
           PROJECT_DIR=$(dirname "$SETTINGS_FILE")
+          echo "Project dir: $PROJECT_DIR"
           cp -a "$PROJECT_DIR"/. .
 
-      - name: Find and fix Furniture.java
+      - name: Fix Furniture.java escaping
         run: |
-          echo "=== Поиск Furniture.java ==="
-          find . -name "Furniture.java" -type f
+          python3 - << 'EOF'
+          import pathlib
 
-          TARGET=$(find . -name "Furniture.java" -type f | head -n 1)
-          if [ -z "$TARGET" ]; then
-            echo "Furniture.java не найден!"
-            exit 1
-          fi
-          echo "Исправляем: $TARGET"
+          files = list(pathlib.Path('.').rglob('Furniture.java'))
+          if not files:
+              raise SystemExit("Furniture.java not found")
 
-          # Экранируем кавычки внутри строк с тегами и JSON
-          sed -i 's/Tags:\["rp_furn"\]/Tags:[\\"rp_furn\\"]/g' "$TARGET"
-          sed -i 's/Rotation:\["/Rotation:[\\"/g' "$TARGET"
-          sed -i 's/id:"minecraft:paper"/id:\\"minecraft:paper\\"/g' "$TARGET"
-          sed -i 's/minecraft:item_model":"rpcity:"/minecraft:item_model\\":\\"rpcity:"/g' "$TARGET"
-
-          echo "=== Строки 55-65 после исправления ==="
-          sed -n '55,65p' "$TARGET"
+          for p in files:
+              t = p.read_text(encoding='utf-8')
+              t = t.replace('Tags:["rp_furn"]', 'Tags:[\\"rp_furn\\"]')
+              t = t.replace('id:"minecraft:paper"', 'id:\\"minecraft:paper\\"')
+              t = t.replace('{"minecraft:item_model":"rpcity:', '{\\"minecraft:item_model\\":\\"rpcity:')
+              t = t.replace('+ id + "}}}]}', '+ id + "\\"}}}]}')
+              p.write_text(t, encoding='utf-8')
+              print("Patched:", p)
+              for i, line in enumerate(t.splitlines(), 1):
+                  if 58 <= i <= 61:
+                      print(f"{i}: {line}")
+          EOF
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
